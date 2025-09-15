@@ -1,0 +1,195 @@
+{
+  "Comment": "Follow-up detection workflow for 48-hour email response tracking",
+  "StartAt": "WaitForFollowUpTime",
+  "States": {
+    "WaitForFollowUpTime": {
+      "Type": "Wait",
+      "TimestampPath": "$.reminderDate",
+      "Next": "CheckEmailStatus"
+    },
+    "CheckEmailStatus": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${FollowUpDetectorFunctionArn}",
+        "Payload": {
+          "source": "step-functions",
+          "action": "check_email_status",
+          "emailId.$": "$.emailId",
+          "userId.$": "$.userId"
+        }
+      },
+      "ResultPath": "$.emailStatus",
+      "Next": "IsEmailResolved"
+    },
+    "IsEmailResolved": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.emailStatus.Payload.resolved",
+          "BooleanEquals": true,
+          "Next": "MarkAsResolved"
+        },
+        {
+          "Variable": "$.emailStatus.Payload.hasResponse",
+          "BooleanEquals": true,
+          "Next": "MarkAsResolved"
+        }
+      ],
+      "Default": "SendFollowUpReminder"
+    },
+    "SendFollowUpReminder": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${FollowUpReminderFunctionArn}",
+        "Payload": {
+          "emailId.$": "$.emailId",
+          "userId.$": "$.userId",
+          "reminderCount.$": "$.reminderCount",
+          "type": "48_hour_followup"
+        }
+      },
+      "ResultPath": "$.reminderResult",
+      "Next": "UpdateReminderCount"
+    },
+    "UpdateReminderCount": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${FollowUpsTableName}",
+        "Key": {
+          "emailId": {
+            "S.$": "$.emailId"
+          },
+          "userId": {
+            "S.$": "$.userId"
+          }
+        },
+        "UpdateExpression": "SET reminderCount = reminderCount + :inc, #status = :status, updatedAt = :updatedAt",
+        "ExpressionAttributeNames": {
+          "#status": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":inc": {
+            "N": "1"
+          },
+          ":status": {
+            "S": "reminded"
+          },
+          ":updatedAt": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "ResultPath": "$.updateResult",
+      "Next": "CheckMaxReminders"
+    },
+    "CheckMaxReminders": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.reminderCount",
+          "NumericGreaterThanEquals": 3,
+          "Next": "MarkAsEscalated"
+        }
+      ],
+      "Default": "ScheduleNextReminder"
+    },
+    "ScheduleNextReminder": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:eventbridge:putEvents",
+      "Parameters": {
+        "Entries": [
+          {
+            "Source": "outlook-assistant.followup-workflow",
+            "DetailType": "Schedule Next Reminder",
+            "Detail": {
+              "emailId.$": "$.emailId",
+              "userId.$": "$.userId",
+              "reminderCount.$": "$.reminderCount",
+              "nextReminderTime.$": "$$.State.EnteredTime + 86400000"
+            }
+          }
+        ]
+      },
+      "End": true
+    },
+    "MarkAsResolved": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${FollowUpsTableName}",
+        "Key": {
+          "emailId": {
+            "S.$": "$.emailId"
+          },
+          "userId": {
+            "S.$": "$.userId"
+          }
+        },
+        "UpdateExpression": "SET #status = :status, resolvedAt = :resolvedAt, updatedAt = :updatedAt",
+        "ExpressionAttributeNames": {
+          "#status": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":status": {
+            "S": "resolved"
+          },
+          ":resolvedAt": {
+            "S.$": "$$.State.EnteredTime"
+          },
+          ":updatedAt": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "End": true
+    },
+    "MarkAsEscalated": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${FollowUpsTableName}",
+        "Key": {
+          "emailId": {
+            "S.$": "$.emailId"
+          },
+          "userId": {
+            "S.$": "$.userId"
+          }
+        },
+        "UpdateExpression": "SET #status = :status, escalatedAt = :escalatedAt, updatedAt = :updatedAt",
+        "ExpressionAttributeNames": {
+          "#status": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":status": {
+            "S": "escalated"
+          },
+          ":escalatedAt": {
+            "S.$": "$$.State.EnteredTime"
+          },
+          ":updatedAt": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "Next": "SendEscalationNotification"
+    },
+    "SendEscalationNotification": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${NotificationFunctionArn}",
+        "Payload": {
+          "type": "escalation",
+          "emailId.$": "$.emailId",
+          "userId.$": "$.userId",
+          "message": "Email follow-up has been escalated after multiple reminders"
+        }
+      },
+      "End": true
+    }
+  }
+}

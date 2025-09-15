@@ -1,0 +1,1219 @@
+openapi: 3.0.3
+info:
+  title: Outlook Assistant API
+  description: API for Outlook Assistant application providing email classification, summarization, deadline tracking, and notification management
+  version: 1.0.0
+  contact:
+    name: Outlook Assistant Team
+  license:
+    name: MIT
+
+servers:
+  - url: https://api.outlook-assistant.com/api/v1
+    description: Production server
+  - url: http://localhost:3000/api/v1
+    description: Development server
+
+security:
+  - CognitoAuth: []
+
+paths:
+  /emails:
+    get:
+      summary: Get user emails
+      description: Retrieve emails for the authenticated user with optional filtering
+      tags:
+        - Emails
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of emails to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          description: Number of emails to skip for pagination
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: classification
+          in: query
+          description: Filter by email classification
+          schema:
+            type: string
+            enum: [actionable, non-actionable]
+      responses:
+        '200':
+          description: Successfully retrieved emails
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  emails:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Email'
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Process new email
+      description: Process and store a new email for classification and analysis
+      tags:
+        - Emails
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailInput'
+      responses:
+        '201':
+          description: Email processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessedEmail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /emails/{emailId}:
+    get:
+      summary: Get specific email
+      description: Retrieve a specific email by ID
+      tags:
+        - Emails
+      parameters:
+        - name: emailId
+          in: path
+          required: true
+          description: Unique identifier for the email
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successfully retrieved email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Email'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Update email processing
+      description: Reprocess or update an existing email
+      tags:
+        - Emails
+      parameters:
+        - name: emailId
+          in: path
+          required: true
+          description: Unique identifier for the email
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum: [reprocess, mark_read, mark_unread, archive]
+      responses:
+        '200':
+          description: Email updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Email'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /classify:
+    post:
+      summary: Classify email content
+      description: Classify email content as actionable or non-actionable
+      tags:
+        - Classification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+                  description: Email content to classify
+                subject:
+                  type: string
+                  description: Email subject line
+              required:
+                - content
+      responses:
+        '200':
+          description: Classification completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Classification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /classify/{emailId}:
+    post:
+      summary: Classify specific email
+      description: Classify a specific email by ID
+      tags:
+        - Classification
+      parameters:
+        - name: emailId
+          in: path
+          required: true
+          description: Unique identifier for the email
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Classification completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Classification'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /summarize:
+    post:
+      summary: Summarize email content
+      description: Generate a summary of email content
+      tags:
+        - Summarization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+                  description: Email content to summarize
+                maxLength:
+                  type: integer
+                  description: Maximum length of summary in words
+                  default: 100
+              required:
+                - content
+      responses:
+        '200':
+          description: Summary generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /summarize/{emailId}:
+    post:
+      summary: Summarize specific email
+      description: Generate a summary for a specific email by ID
+      tags:
+        - Summarization
+      parameters:
+        - name: emailId
+          in: path
+          required: true
+          description: Unique identifier for the email
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                maxLength:
+                  type: integer
+                  description: Maximum length of summary in words
+                  default: 100
+      responses:
+        '200':
+          description: Summary generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /attachments:
+    post:
+      summary: Process attachment
+      description: Process and extract content from email attachments
+      tags:
+        - Attachments
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Attachment file to process
+                emailId:
+                  type: string
+                  description: Associated email ID
+              required:
+                - file
+      responses:
+        '201':
+          description: Attachment processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessedAttachment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /attachments/{attachmentId}:
+    get:
+      summary: Get processed attachment
+      description: Retrieve processed attachment content and metadata
+      tags:
+        - Attachments
+      parameters:
+        - name: attachmentId
+          in: path
+          required: true
+          description: Unique identifier for the attachment
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successfully retrieved attachment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessedAttachment'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /deadlines:
+    get:
+      summary: Get user deadlines
+      description: Retrieve deadlines for the authenticated user
+      tags:
+        - Deadlines
+      parameters:
+        - name: upcoming
+          in: query
+          description: Filter for upcoming deadlines only
+          schema:
+            type: boolean
+            default: false
+        - name: days
+          in: query
+          description: Number of days ahead to look for deadlines
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        '200':
+          description: Successfully retrieved deadlines
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deadlines:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Deadline'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Extract deadlines from email
+      description: Extract and schedule deadlines from email content
+      tags:
+        - Deadlines
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                emailId:
+                  type: string
+                  description: Email ID to extract deadlines from
+                content:
+                  type: string
+                  description: Email content to analyze
+              required:
+                - emailId
+                - content
+      responses:
+        '201':
+          description: Deadlines extracted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deadlines:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Deadline'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /deadlines/reminders:
+    get:
+      summary: Get deadline reminders
+      description: Retrieve scheduled deadline reminders
+      tags:
+        - Deadlines
+      responses:
+        '200':
+          description: Successfully retrieved reminders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reminders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Reminder'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Create deadline reminder
+      description: Create a new deadline reminder
+      tags:
+        - Deadlines
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                deadlineId:
+                  type: string
+                  description: Deadline ID to create reminder for
+                reminderTime:
+                  type: string
+                  format: date-time
+                  description: When to send the reminder
+                message:
+                  type: string
+                  description: Custom reminder message
+              required:
+                - deadlineId
+                - reminderTime
+      responses:
+        '201':
+          description: Reminder created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /followups:
+    get:
+      summary: Get follow-ups
+      description: Retrieve follow-up items for the authenticated user
+      tags:
+        - Follow-ups
+      parameters:
+        - name: status
+          in: query
+          description: Filter by follow-up status
+          schema:
+            type: string
+            enum: [pending, reminded, resolved]
+      responses:
+        '200':
+          description: Successfully retrieved follow-ups
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  followups:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FollowUp'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Detect follow-ups needed
+      description: Analyze emails to detect needed follow-ups
+      tags:
+        - Follow-ups
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                emailId:
+                  type: string
+                  description: Email ID to analyze for follow-ups
+              required:
+                - emailId
+      responses:
+        '201':
+          description: Follow-up analysis completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  followups:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FollowUp'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications:
+    get:
+      summary: Get user notifications
+      description: Retrieve notifications for the authenticated user
+      tags:
+        - Notifications
+      parameters:
+        - name: unread
+          in: query
+          description: Filter for unread notifications only
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Successfully retrieved notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Send notification
+      description: Send a notification to the user
+      tags:
+        - Notifications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum: [deadline, followup, classification, summary]
+                title:
+                  type: string
+                  description: Notification title
+                message:
+                  type: string
+                  description: Notification message
+                priority:
+                  type: string
+                  enum: [low, medium, high, urgent]
+                  default: medium
+              required:
+                - type
+                - title
+                - message
+      responses:
+        '201':
+          description: Notification sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/preferences:
+    get:
+      summary: Get notification preferences
+      description: Retrieve user notification preferences
+      tags:
+        - Notifications
+      responses:
+        '200':
+          description: Successfully retrieved preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    put:
+      summary: Update notification preferences
+      description: Update user notification preferences
+      tags:
+        - Notifications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferences'
+      responses:
+        '200':
+          description: Preferences updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users:
+    get:
+      summary: Get user profile
+      description: Retrieve authenticated user profile
+      tags:
+        - Users
+      responses:
+        '200':
+          description: Successfully retrieved user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Create user profile
+      description: Create a new user profile
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        '201':
+          description: User profile created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    put:
+      summary: Update user profile
+      description: Update authenticated user profile
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        '200':
+          description: User profile updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    CognitoAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: AWS Cognito JWT token
+
+  schemas:
+    Email:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique email identifier
+        subject:
+          type: string
+          description: Email subject line
+        body:
+          type: string
+          description: Email body content
+        sender:
+          type: string
+          description: Sender email address
+        recipients:
+          type: array
+          items:
+            type: string
+          description: List of recipient email addresses
+        timestamp:
+          type: string
+          format: date-time
+          description: Email timestamp
+        classification:
+          $ref: '#/components/schemas/Classification'
+        summary:
+          $ref: '#/components/schemas/Summary'
+        deadlines:
+          type: array
+          items:
+            $ref: '#/components/schemas/Deadline'
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attachment'
+        isRead:
+          type: boolean
+          description: Whether email has been read
+        isArchived:
+          type: boolean
+          description: Whether email has been archived
+
+    EmailInput:
+      type: object
+      properties:
+        subject:
+          type: string
+          description: Email subject line
+        body:
+          type: string
+          description: Email body content
+        sender:
+          type: string
+          description: Sender email address
+        recipients:
+          type: array
+          items:
+            type: string
+          description: List of recipient email addresses
+        timestamp:
+          type: string
+          format: date-time
+          description: Email timestamp
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttachmentInput'
+      required:
+        - subject
+        - body
+        - sender
+        - timestamp
+
+    ProcessedEmail:
+      allOf:
+        - $ref: '#/components/schemas/Email'
+        - type: object
+          properties:
+            processingStatus:
+              type: string
+              enum: [processing, completed, failed]
+            processingTimestamp:
+              type: string
+              format: date-time
+
+    Classification:
+      type: object
+      properties:
+        isActionable:
+          type: boolean
+          description: Whether email requires action
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Classification confidence score
+        categories:
+          type: array
+          items:
+            type: string
+          description: Email categories
+        suggestedActions:
+          type: array
+          items:
+            type: string
+          description: Suggested actions for actionable emails
+        timestamp:
+          type: string
+          format: date-time
+          description: Classification timestamp
+
+    Summary:
+      type: object
+      properties:
+        keyPoints:
+          type: array
+          items:
+            type: string
+          description: Key points from email content
+        actionItems:
+          type: array
+          items:
+            type: string
+          description: Action items extracted from email
+        summary:
+          type: string
+          description: Concise summary of email content
+        wordCount:
+          type: integer
+          description: Word count of original content
+        timestamp:
+          type: string
+          format: date-time
+          description: Summary generation timestamp
+
+    Deadline:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique deadline identifier
+        date:
+          type: string
+          format: date-time
+          description: Deadline date and time
+        description:
+          type: string
+          description: Deadline description
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+          description: Deadline priority level
+        emailId:
+          type: string
+          description: Associated email ID
+        reminderScheduled:
+          type: boolean
+          description: Whether reminder has been scheduled
+        status:
+          type: string
+          enum: [pending, reminded, completed, overdue]
+          description: Deadline status
+
+    Attachment:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique attachment identifier
+        filename:
+          type: string
+          description: Original filename
+        contentType:
+          type: string
+          description: MIME content type
+        size:
+          type: integer
+          description: File size in bytes
+        url:
+          type: string
+          description: Download URL
+
+    AttachmentInput:
+      type: object
+      properties:
+        filename:
+          type: string
+          description: Original filename
+        contentType:
+          type: string
+          description: MIME content type
+        content:
+          type: string
+          format: base64
+          description: Base64 encoded file content
+      required:
+        - filename
+        - contentType
+        - content
+
+    ProcessedAttachment:
+      allOf:
+        - $ref: '#/components/schemas/Attachment'
+        - type: object
+          properties:
+            extractedText:
+              type: string
+              description: Extracted text content
+            summary:
+              $ref: '#/components/schemas/Summary'
+            processingStatus:
+              type: string
+              enum: [processing, completed, failed]
+            processingTimestamp:
+              type: string
+              format: date-time
+
+    FollowUp:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique follow-up identifier
+        emailId:
+          type: string
+          description: Associated email ID
+        type:
+          type: string
+          enum: [internal, external]
+          description: Follow-up type
+        originalDate:
+          type: string
+          format: date-time
+          description: Original email date
+        reminderDate:
+          type: string
+          format: date-time
+          description: When to send reminder
+        status:
+          type: string
+          enum: [pending, reminded, resolved]
+          description: Follow-up status
+        reminderCount:
+          type: integer
+          description: Number of reminders sent
+        description:
+          type: string
+          description: Follow-up description
+
+    Reminder:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique reminder identifier
+        type:
+          type: string
+          enum: [deadline, followup]
+          description: Reminder type
+        targetId:
+          type: string
+          description: ID of target item (deadline or follow-up)
+        scheduledTime:
+          type: string
+          format: date-time
+          description: When reminder is scheduled
+        message:
+          type: string
+          description: Reminder message
+        status:
+          type: string
+          enum: [scheduled, sent, cancelled]
+          description: Reminder status
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique notification identifier
+        type:
+          type: string
+          enum: [deadline, followup, classification, summary]
+          description: Notification type
+        title:
+          type: string
+          description: Notification title
+        message:
+          type: string
+          description: Notification message
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+          description: Notification priority
+        isRead:
+          type: boolean
+          description: Whether notification has been read
+        timestamp:
+          type: string
+          format: date-time
+          description: Notification timestamp
+
+    NotificationPreferences:
+      type: object
+      properties:
+        emailNotifications:
+          type: boolean
+          description: Enable email notifications
+        pushNotifications:
+          type: boolean
+          description: Enable push notifications
+        deadlineReminders:
+          type: boolean
+          description: Enable deadline reminders
+        followupReminders:
+          type: boolean
+          description: Enable follow-up reminders
+        classificationAlerts:
+          type: boolean
+          description: Enable classification alerts
+        summaryNotifications:
+          type: boolean
+          description: Enable summary notifications
+        reminderIntervals:
+          type: array
+          items:
+            type: integer
+          description: Reminder intervals in hours
+        quietHours:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+            startTime:
+              type: string
+              format: time
+            endTime:
+              type: string
+              format: time
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique user identifier
+        email:
+          type: string
+          format: email
+          description: User email address
+        firstName:
+          type: string
+          description: User first name
+        lastName:
+          type: string
+          description: User last name
+        timezone:
+          type: string
+          description: User timezone
+        preferences:
+          $ref: '#/components/schemas/NotificationPreferences'
+        microsoftTokens:
+          type: object
+          properties:
+            accessToken:
+              type: string
+              description: Microsoft access token
+            refreshToken:
+              type: string
+              description: Microsoft refresh token
+            expiresAt:
+              type: string
+              format: date-time
+              description: Token expiration time
+        createdAt:
+          type: string
+          format: date-time
+          description: Account creation timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp
+
+    UserInput:
+      type: object
+      properties:
+        firstName:
+          type: string
+          description: User first name
+        lastName:
+          type: string
+          description: User last name
+        timezone:
+          type: string
+          description: User timezone
+        preferences:
+          $ref: '#/components/schemas/NotificationPreferences'
+      required:
+        - firstName
+        - lastName
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error type
+        message:
+          type: string
+          description: Error message
+        details:
+          type: object
+          description: Additional error details
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp
+
+  responses:
+    BadRequest:
+      description: Bad request - invalid input parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Unauthorized:
+      description: Unauthorized - invalid or missing authentication
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+tags:
+  - name: Emails
+    description: Email processing and management
+  - name: Classification
+    description: Email classification operations
+  - name: Summarization
+    description: Email and attachment summarization
+  - name: Attachments
+    description: Attachment processing
+  - name: Deadlines
+    description: Deadline tracking and reminders
+  - name: Follow-ups
+    description: Follow-up tracking and management
+  - name: Notifications
+    description: Notification management
+  - name: Users
+    description: User management and preferences

@@ -1,0 +1,142 @@
+{
+  "Comment": "External response monitoring workflow for 72-hour response tracking",
+  "StartAt": "WaitForResponseTime",
+  "States": {
+    "WaitForResponseTime": {
+      "Type": "Wait",
+      "Seconds": 259200,
+      "Comment": "Wait 72 hours (259200 seconds) for external response",
+      "Next": "CheckExternalResponse"
+    },
+    "CheckExternalResponse": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ExternalResponseMonitorFunctionArn}",
+        "Payload": {
+          "source": "step-functions",
+          "action": "check_external_response",
+          "emailId.$": "$.emailId",
+          "userId.$": "$.userId",
+          "conversationId.$": "$.conversationId",
+          "originalTimestamp.$": "$.originalTimestamp"
+        }
+      },
+      "ResultPath": "$.responseStatus",
+      "Next": "HasExternalResponse"
+    },
+    "HasExternalResponse": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.responseStatus.Payload.hasExternalResponse",
+          "BooleanEquals": true,
+          "Next": "MarkResponseReceived"
+        },
+        {
+          "Variable": "$.responseStatus.Payload.userMarkedResolved",
+          "BooleanEquals": true,
+          "Next": "MarkResponseReceived"
+        }
+      ],
+      "Default": "GenerateFollowUpSuggestion"
+    },
+    "GenerateFollowUpSuggestion": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${FollowUpSuggestionFunctionArn}",
+        "Payload": {
+          "emailId.$": "$.emailId",
+          "userId.$": "$.userId",
+          "conversationId.$": "$.conversationId",
+          "type": "gentle_followup_suggestion",
+          "waitTime": "72_hours"
+        }
+      },
+      "ResultPath": "$.suggestionResult",
+      "Next": "UpdateTrackingStatus"
+    },
+    "UpdateTrackingStatus": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${ExternalResponseTrackingTableName}",
+        "Key": {
+          "emailId": {
+            "S.$": "$.emailId"
+          },
+          "userId": {
+            "S.$": "$.userId"
+          }
+        },
+        "UpdateExpression": "SET #status = :status, suggestionGenerated = :suggestionGenerated, updatedAt = :updatedAt",
+        "ExpressionAttributeNames": {
+          "#status": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":status": {
+            "S": "suggestion_generated"
+          },
+          ":suggestionGenerated": {
+            "BOOL": true
+          },
+          ":updatedAt": {
+            "S.$": "$.State.EnteredTime"
+          }
+        }
+      },
+      "ResultPath": "$.updateResult",
+      "Next": "SendSuggestionNotification"
+    },
+    "SendSuggestionNotification": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${NotificationFunctionArn}",
+        "Payload": {
+          "type": "followup_suggestion",
+          "emailId.$": "$.emailId",
+          "userId.$": "$.userId",
+          "suggestion.$": "$.suggestionResult.Payload.suggestion",
+          "message": "Consider sending a gentle follow-up for this email thread"
+        }
+      },
+      "End": true
+    },
+    "MarkResponseReceived": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${ExternalResponseTrackingTableName}",
+        "Key": {
+          "emailId": {
+            "S.$": "$.emailId"
+          },
+          "userId": {
+            "S.$": "$.userId"
+          }
+        },
+        "UpdateExpression": "SET #status = :status, responseReceived = :responseReceived, responseReceivedAt = :responseReceivedAt, updatedAt = :updatedAt",
+        "ExpressionAttributeNames": {
+          "#status": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":status": {
+            "S": "response_received"
+          },
+          ":responseReceived": {
+            "BOOL": true
+          },
+          ":responseReceivedAt": {
+            "S.$": "$.State.EnteredTime"
+          },
+          ":updatedAt": {
+            "S.$": "$.State.EnteredTime"
+          }
+        }
+      },
+      "End": true
+    }
+  }
+}

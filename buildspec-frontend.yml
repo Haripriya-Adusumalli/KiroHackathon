@@ -1,0 +1,51 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 18
+    commands:
+      - echo Installing frontend dependencies...
+      - cd frontend
+      - npm ci
+
+  pre_build:
+    commands:
+      - echo Running frontend tests...
+      - npm test -- --coverage --watchAll=false
+      - echo Running frontend linting...
+      - npm run lint || echo "Linting not configured"
+
+  build:
+    commands:
+      - echo Building React application for production...
+      - npm run build
+      - echo Optimizing build artifacts...
+      - ls -la build/
+
+  post_build:
+    commands:
+      - echo Frontend build completed on `date`
+      - echo Build size analysis...
+      - du -sh build/*
+      - echo Validating build artifacts...
+      - test -f build/index.html || (echo "index.html not found" && exit 1)
+      - test -d build/static || (echo "static directory not found" && exit 1)
+
+artifacts:
+  files:
+    - '**/*'
+  base-directory: 'frontend/build'
+  name: FrontendBuildArtifacts
+
+cache:
+  paths:
+    - 'frontend/node_modules/**/*'
+    - '/root/.npm/**/*'
+
+reports:
+  jest_reports:
+    files:
+      - 'frontend/coverage/lcov.info'
+    file-format: 'CLOVERXML'
+    base-directory: 'frontend/coverage'

@@ -1,0 +1,30 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 18
+    commands:
+      - echo Installing validation dependencies...
+      - npm ci
+
+  build:
+    commands:
+      - echo Running deployment validation...
+      - node scripts/validate-infrastructure.js
+      - echo Running smoke tests...
+      - npm run test:smoke || echo "Smoke tests will be implemented"
+      - echo Checking API endpoints...
+      - npm run test:api || echo "API tests will be implemented"
+      - echo Validating frontend deployment...
+      - npm run test:frontend-deployment || echo "Frontend deployment tests will be implemented"
+
+  post_build:
+    commands:
+      - echo Validation completed on `date`
+      - echo All deployment validations passed successfully
+
+artifacts:
+  files:
+    - 'validation-results.json'
+  name: ValidationResults

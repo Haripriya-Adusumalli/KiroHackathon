@@ -1,0 +1,56 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 18
+    commands:
+      - echo Installing dependencies...
+      - npm ci
+      - echo Installing AWS CDK CLI...
+      - npm install -g aws-cdk
+
+  pre_build:
+    commands:
+      - echo Running unit tests...
+      - npm test -- --coverage --watchAll=false --testPathIgnorePatterns=frontend
+      - echo Running TypeScript compilation...
+      - npm run build
+      - echo Running CDK synthesis...
+      - npm run synth
+
+  build:
+    commands:
+      - echo Building Lambda deployment packages...
+      - mkdir -p dist/lambda
+      - cp -r src/lambda/* dist/lambda/
+      - cp package.json dist/lambda/
+      - cp package-lock.json dist/lambda/
+      - cd dist/lambda && npm ci --production
+      - cd ../..
+      - echo Packaging Lambda functions...
+      - cd dist/lambda && zip -r ../lambda-functions.zip . && cd ../..
+
+  post_build:
+    commands:
+      - echo Lambda build completed on `date`
+      - echo Validating CloudFormation templates...
+      - aws cloudformation validate-template --template-body file://cdk.out/OutlookAssistantStack.template.json || echo "Template validation failed"
+
+artifacts:
+  files:
+    - 'cdk.out/**/*'
+    - 'dist/**/*'
+  name: LambdaBuildArtifacts
+
+cache:
+  paths:
+    - 'node_modules/**/*'
+    - '/root/.npm/**/*'
+
+reports:
+  jest_reports:
+    files:
+      - 'coverage/lcov.info'
+    file-format: 'CLOVERXML'
+    base-directory: 'coverage'

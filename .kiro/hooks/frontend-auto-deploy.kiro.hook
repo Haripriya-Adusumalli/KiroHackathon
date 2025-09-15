@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "name": "Frontend Auto Deploy",
+  "description": "Automatically runs npm run build and deploys the application to CloudFront whenever frontend application code files are changed",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "frontend/src/**/*",
+      "frontend/public/**/*",
+      "frontend/package.json",
+      "frontend/tsconfig.json"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Frontend application code has been modified. Please run 'npm run build' to build the application and then deploy it to CloudFront using the appropriate deployment script."
+  }
+}
